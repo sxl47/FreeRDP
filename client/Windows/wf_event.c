@@ -54,6 +54,9 @@ static BOOL g_flipping_in = FALSE;
 static BOOL g_flipping_out = FALSE;
 
 static BOOL g_keystates[256] = WINPR_C_ARRAY_INIT;
+static BOOL g_vkstates[256] = WINPR_C_ARRAY_INIT; /* tracked by vkCode, for modifier detection */
+static BOOL g_ctrl_win_combo = FALSE;             /* TRUE when Ctrl+Win both down, suppress forwarding */
+static WORD g_first_modifier = 0;                 /* first modifier vkCode in the combo */
 
 static BOOL ctrl_down(void)
 {
@@ -125,31 +128,90 @@ LRESULT CALLBACK wf_ll_kbd_proc(int nCode, WPARAM wParam, LPARAM lParam)
 				switch (wParam)
 				{
 					case WM_KEYDOWN:
-					case WM_SYSKEYDOWN:
-						g_keystates[p->scanCode & 0xFF] = TRUE;
-						break;
-					case WM_KEYUP:
-					case WM_SYSKEYUP:
-					default:
-						g_keystates[p->scanCode & 0xFF] = FALSE;
-						break;
+			case WM_SYSKEYDOWN:
+					g_keystates[p->scanCode & 0xFF] = TRUE;
+					g_vkstates[p->vkCode & 0xFF] = TRUE;
+					break;
+				case WM_KEYUP:
+				case WM_SYSKEYUP:
+				default:
+					g_keystates[p->scanCode & 0xFF] = FALSE;
+					g_vkstates[p->vkCode & 0xFF] = FALSE;
+					break;
 				}
 				DEBUG_KBD("keydown %d scanCode 0x%08lX flags 0x%08lX vkCode 0x%08lX",
 				          (wParam == WM_KEYDOWN), p->scanCode, p->flags, p->vkCode);
 
 				if (wfc->fullscreen_toggle && (p->vkCode == VK_RETURN || p->vkCode == VK_CANCEL))
+			{
+				if (alt_ctrl_down())
 				{
-					if (alt_ctrl_down())
+					if (wParam == WM_KEYDOWN)
 					{
-						if (wParam == WM_KEYDOWN)
-						{
-							wf_toggle_fullscreen(wfc);
-							return 1;
-						}
+						wf_toggle_fullscreen(wfc);
+						return 1;
 					}
 				}
+			}
 
-				if (rdp_scancode == RDP_SCANCODE_NUMLOCK_EXTENDED)
+			/* Ignore injected events to avoid feedback loops */
+		if (p->flags & LLKHF_INJECTED)
+			return CallNextHookEx(nullptr, nCode, wParam, lParam);
+
+		/* Track Ctrl+Win combo for local virtual desktop switching */
+		{
+			BOOL wasCombo = g_ctrl_win_combo;
+			BOOL ctrlDown = g_vkstates[VK_LCONTROL] || g_vkstates[VK_RCONTROL];
+			BOOL winDown = g_vkstates[VK_LWIN] || g_vkstates[VK_RWIN];
+
+			/* Remember first modifier pressed (already sent to remote, blocked from system) */
+			if ((p->vkCode == VK_LCONTROL || p->vkCode == VK_RCONTROL ||
+			     p->vkCode == VK_LWIN || p->vkCode == VK_RWIN) &&
+			    !(p->flags & LLKHF_UP))
+			{
+				if (!ctrlDown && !winDown)
+					g_first_modifier = (WORD)p->vkCode;
+			}
+
+			if (ctrlDown && winDown)
+			{
+				g_ctrl_win_combo = TRUE;
+				if (!wasCombo && g_first_modifier)
+				{
+					/* Combo just activated. Inject first modifier keydown to local
+					 * system so it sees the full Ctrl+Win+Left/Right combo. */
+					INPUT inp = { 0 };
+					inp.type = INPUT_KEYBOARD;
+					inp.u.ki.wVk = g_first_modifier;
+					SendInput(1, &inp, sizeof(INPUT));
+				}
+			}
+			else
+			{
+				g_ctrl_win_combo = FALSE;
+				if (wasCombo && g_first_modifier)
+				{
+					/* Combo just released. Inject keyup for first modifier. */
+					INPUT inp = { 0 };
+					inp.type = INPUT_KEYBOARD;
+					inp.u.ki.wVk = g_first_modifier;
+					inp.u.ki.dwFlags = KEYEVENTF_KEYUP;
+					SendInput(1, &inp, sizeof(INPUT));
+					g_first_modifier = 0;
+				}
+			}
+		}
+
+		/* If combo active, suppress forwarding to remote, let local system handle */
+		if (g_ctrl_win_combo &&
+		    (p->vkCode == VK_LCONTROL || p->vkCode == VK_RCONTROL ||
+		     p->vkCode == VK_LWIN || p->vkCode == VK_RWIN ||
+		     p->vkCode == VK_LEFT || p->vkCode == VK_RIGHT))
+		{
+			return CallNextHookEx(nullptr, nCode, wParam, lParam);
+		}
+
+			if (rdp_scancode == RDP_SCANCODE_NUMLOCK_EXTENDED)
 				{
 					/* Windows sends NumLock as extended - rdp doesn't */
 					DEBUG_KBD("hack: NumLock (x45) should not be extended");
