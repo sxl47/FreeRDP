@@ -16,6 +16,11 @@
  * limitations under the License.
  */
 
+/* win_shadow.c uses anonymous union members (ki, mi) directly,
+ * so we need anonymous unions regardless of NONAMELESSUNION */
+#ifdef NONAMELESSUNION
+#undef NONAMELESSUNION
+#endif
 #include <windows.h>
 
 #include <winpr/crt.h>

@@ -18,6 +18,12 @@
 
 #include <freerdp/config.h>
 
+/* win_wds.c uses VARIANT anonymous union members (vt, pdispVal, etc.) directly,
+ * so we need anonymous unions regardless of NONAMELESSUNION */
+#ifdef NONAMELESSUNION
+#undef NONAMELESSUNION
+#endif
+
 #include <winpr/crt.h>
 #include <winpr/print.h>
 #include <freerdp/log.h>

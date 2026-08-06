@@ -86,7 +86,7 @@ if(WITH_SSO_MIB)
   list(APPEND PRIV_LIBS sso-mib)
 endif()
 
-list(APPEND PUB_LIBS freerdp winpr)
+list(APPEND PRIV_LIBS freerdp winpr)
 
 include(CheckLibraryExists)
 check_library_exists(m lround "" HAVE_LIB_M)
