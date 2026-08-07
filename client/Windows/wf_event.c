@@ -844,6 +844,10 @@ LRESULT CALLBACK wf_event_proc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam
 	switch (Msg)
 	{
 		case WM_DESTROY:
+			/* Abort connection early so freerdp_disconnect won't block
+			 * waiting for server/channel responses during shutdown */
+			if (wfc)
+				freerdp_abort_connect_context(&wfc->common.context);
 			PostQuitMessage(WM_QUIT);
 			break;
 
