@@ -278,6 +278,12 @@ void wf_update_offset(wfContext* wfc)
 	rdpSettings* settings;
 	settings = wfc->common.context.settings;
 
+	/* Use signed int to avoid unsigned arithmetic overflow when screen < desktop */
+	const int screen_w = GetSystemMetrics(SM_CXSCREEN);
+	const int screen_h = GetSystemMetrics(SM_CYSCREEN);
+	const int desk_w = (int)freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth);
+	const int desk_h = (int)freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
+
 	if (wfc->fullscreen)
 	{
 		if (freerdp_settings_get_bool(wfc->common.context.settings, FreeRDP_UseMultimon))
@@ -286,28 +292,24 @@ void wf_update_offset(wfContext* wfc)
 			int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
 			int w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
 			int h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-			wfc->offset_x = (w - freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth)) / 2;
+			wfc->offset_x = (w - desk_w) / 2;
 
 			if (wfc->offset_x < x)
 				wfc->offset_x = x;
 
-			wfc->offset_y = (h - freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight)) / 2;
+			wfc->offset_y = (h - desk_h) / 2;
 
 			if (wfc->offset_y < y)
 				wfc->offset_y = y;
 		}
 		else
 		{
-			wfc->offset_x = (GetSystemMetrics(SM_CXSCREEN) -
-			                 freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth)) /
-			                2;
+			wfc->offset_x = (screen_w - desk_w) / 2;
 
 			if (wfc->offset_x < 0)
 				wfc->offset_x = 0;
 
-			wfc->offset_y = (GetSystemMetrics(SM_CYSCREEN) -
-			                 freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight)) /
-			                2;
+			wfc->offset_y = (screen_h - desk_h) / 2;
 
 			if (wfc->offset_y < 0)
 				wfc->offset_y = 0;
@@ -443,6 +445,12 @@ void wf_toggle_fullscreen(wfContext* wfc)
 	wf_resize_window(wfc);
 	ShowWindow(wfc->hwnd, SW_SHOW);
 	SetForegroundWindow(wfc->hwnd);
+
+	/* Force repaint - SW_HIDE clears window content, and WM_ERASEBKGND
+	 * returns 1 (no erase), so without InvalidateRect the window stays
+	 * blank after toggling fullscreen */
+	InvalidateRect(wfc->hwnd, nullptr, FALSE);
+	UpdateWindow(wfc->hwnd);
 
 	if (!wfc->fullscreen)
 	{

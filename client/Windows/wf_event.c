@@ -517,6 +517,11 @@ LRESULT CALLBACK wf_event_proc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam
 				}
 				else
 				{
+					/* Update client dimensions in fullscreen too so that
+					 * mouse coordinate scaling in wf_scale_mouse_pos works
+					 * correctly after toggling fullscreen on/off */
+					wfc->client_width = LOWORD(lParam);
+					wfc->client_height = HIWORD(lParam);
 					wfc->wasMaximized = TRUE;
 					wf_send_resize(wfc);
 				}
@@ -940,7 +945,7 @@ BOOL wf_scale_blt(wfContext* wfc, HDC hdc, int x, int y, int w, int h, HDC hdcSr
 	if (!wh)
 		wh = dh;
 
-	if (wfc->fullscreen || !freerdp_settings_get_bool(settings, FreeRDP_SmartSizing) ||
+	if (!freerdp_settings_get_bool(settings, FreeRDP_SmartSizing) ||
 	    (ww == dw && wh == dh))
 	{
 		return BitBlt(hdc, x, y, w, h, wfc->primary->hdc, x1, y1, SRCCOPY);
