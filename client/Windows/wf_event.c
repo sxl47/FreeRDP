@@ -60,13 +60,17 @@ static WORD g_first_modifier = 0;                 /* first modifier vkCode in th
 
 static BOOL ctrl_down(void)
 {
-	return g_keystates[VK_CONTROL] || g_keystates[VK_LCONTROL] || g_keystates[VK_RCONTROL];
+	return g_vkstates[VK_CONTROL] || g_vkstates[VK_LCONTROL] || g_vkstates[VK_RCONTROL];
+}
+
+static BOOL alt_down(void)
+{
+	return g_vkstates[VK_MENU] || g_vkstates[VK_LMENU] || g_vkstates[VK_RMENU];
 }
 
 static BOOL alt_ctrl_down(void)
 {
-	const BOOL altDown = g_keystates[VK_MENU] || g_keystates[VK_LMENU] || g_keystates[VK_RMENU];
-	return altDown && ctrl_down();
+	return alt_down() && ctrl_down();
 }
 
 LRESULT CALLBACK wf_ll_kbd_proc(int nCode, WPARAM wParam, LPARAM lParam)
